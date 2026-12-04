@@ -1,0 +1,8 @@
+{
+  "name": "The Daily Edit",
+  "description": "A personal editorial news aggregator for design, film and TV criticism, Xbox Game Pass, Australia and Perth news, and Perth rental properties.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper: #F7F5EC;
+  --color-paper-alt: #F1EFE4;
+  --color-ink: #141413;
+  --color-ink-muted: #62605A;
+  --color-ink-subtle: #8B8880;
+  --color-highlight-peach: #F3D2BE;
+  --color-highlight-yellow: #F4E493;
+  --color-highlight-mist: #D9E6EA;
+}
+
+@layer base {
+  html {
+    background-color: #F7F5EC;
+    color: #141413;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+.editorial-mark-peach {
+  background: linear-gradient(180deg, transparent 12%, #F3D2BE 12%, #F3D2BE 92%, transparent 92%);
+  padding: 0 0.16em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.editorial-mark-yellow {
+  background: linear-gradient(180deg, transparent 14%, #F4E493 14%, #F4E493 92%, transparent 92%);
+  padding: 0 0.16em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.editorial-mark-mist {
+  background: linear-gradient(180deg, transparent 14%, #D9E6EA 14%, #D9E6EA 92%, transparent 92%);
+  padding: 0 0.16em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.editorial-photo {
+  filter: grayscale(88%) contrast(1.06) brightness(0.99);
+  transition: filter 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .editorial-photo,
+.editorial-photo:hover {
+  filter: grayscale(15%) contrast(1.03) brightness(1);
+}
+
+.paper-grain {
+  background-image: radial-gradient(rgba(20, 20, 19, 0.025) 0.5px, transparent 0.5px);
+  background-size: 16px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-photo {
+    transition: none;
+  }
+}
