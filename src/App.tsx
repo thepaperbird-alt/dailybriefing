@@ -5,7 +5,7 @@ import type {
   FeedSummaryResponse,
   SourceConfig,
 } from './shared/types.ts';
-import { TopNav, type NavSection } from './components/TopNav.tsx';
+import { MobileBottomNav, TopNav, type NavSection } from './components/TopNav.tsx';
 import { FrontPageGrid } from './components/FrontPageGrid.tsx';
 import { FilmsSection } from './components/FilmsSection.tsx';
 import { GamePassSection } from './components/GamePassSection.tsx';
@@ -94,6 +94,7 @@ export default function App() {
     setActiveSection(section);
     setSubcategory('all');
     setSourceFilter('all');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const fetchArticles = useCallback(async () => {
@@ -239,45 +240,56 @@ export default function App() {
         isRefreshing={isRefreshing}
       />
 
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 sm:pt-10 pb-16">
-        {/* Centered Broadsheet Heading (Matching Reference Visual Hierarchy) */}
-        <div className="flex flex-col items-center text-center mb-7">
-          <h1 className="font-serif text-[28px] sm:text-[34px] font-bold tracking-[-0.01em] text-[#141413]">
-            {SECTION_HEADINGS[activeSection]}
-          </h1>
-          <div className="w-28 h-[2px] bg-[#141413] mt-2" aria-hidden="true" />
-        </div>
+      <main
+        className={`flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 pb-16 ${
+          activeSection === 'all' ? 'pt-5 sm:pt-7' : 'pt-7 sm:pt-10'
+        }`}
+      >
+        {/* Centered Broadsheet Heading (omitted on Daily Brief so news starts immediately) */}
+        {activeSection !== 'all' && (
+          <div className="flex flex-col items-center text-center mb-7">
+            <h1 className="font-serif text-[28px] sm:text-[34px] font-bold tracking-[-0.01em] text-[#141413]">
+              {SECTION_HEADINGS[activeSection]}
+            </h1>
+            <div className="w-28 h-[2px] bg-[#141413] mt-2" aria-hidden="true" />
+          </div>
+        )}
 
         {/* Quiet Editorial Sub-Navigation & Utility Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-8 border-b border-[#141413]/12">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-4 sm:pb-5 mb-6 sm:mb-8 border-b border-[#141413]/12">
           {/* Left: Sub-section tabs (or search indicator on All) */}
-          <div className="flex items-center gap-6 overflow-x-auto">
-            {subTabs.length > 0 ? (
-              subTabs.map((tab) => {
-                const active = subcategory === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setSubcategory(tab.id)}
-                    className={`py-1 text-xs sm:text-[13px] whitespace-nowrap shrink-0 border-b transition-colors ${
-                      active
-                        ? 'border-[#141413] text-[#141413] font-semibold'
-                        : 'border-transparent text-[#62605A] hover:text-[#141413]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="text-xs text-[#62605A] whitespace-nowrap">
-                {debouncedSearch
-                  ? `Search results for “${debouncedSearch}” (${total})`
-                  : 'Key dispatches across Design, Films & TV, Xbox Game Pass & AI'}
-              </div>
-            )}
-          </div>
+          {(subTabs.length > 0 || debouncedSearch) && (
+            <div className="flex items-center gap-6 overflow-x-auto">
+              {subTabs.length > 0 ? (
+                subTabs.map((tab) => {
+                  const active = subcategory === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSubcategory(tab.id)}
+                      className={`py-1 text-xs sm:text-[13px] whitespace-nowrap shrink-0 border-b transition-colors ${
+                        active
+                          ? 'border-[#141413] text-[#141413] font-semibold'
+                          : 'border-transparent text-[#62605A] hover:text-[#141413]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="text-xs text-[#62605A] whitespace-nowrap">
+                  Search results for “{debouncedSearch}” ({total})
+                </div>
+              )}
+            </div>
+          )}
+          {subTabs.length === 0 && !debouncedSearch && (
+            <div className="hidden sm:block text-xs text-[#62605A] whitespace-nowrap">
+              Key dispatches across Design, Films & TV, Xbox Game Pass & AI
+            </div>
+          )}
 
           {/* Right: Sort, Date Range, Source Filter, Updated Timestamp */}
           {!isRentalsOnly && (
@@ -552,9 +564,9 @@ export default function App() {
       </main>
 
       {/* Quiet Editorial Colophon Footer */}
-      <footer className="border-t border-[#141413]/12 bg-[#F7F5EC]">
+      <footer className="border-t border-[#141413]/12 bg-[#F7F5EC] pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#62605A]">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
             <span className="font-serif font-bold tracking-[0.04em] text-[#141413]">
               Daily Briefcase
             </span>
@@ -581,6 +593,11 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      <MobileBottomNav
+        activeSection={activeSection}
+        onSelectSection={handleSelectSection}
+      />
 
       <ReadingListDrawer
         open={readingListOpen}
