@@ -82,13 +82,20 @@ export const TopNav: React.FC<TopNavProps> = ({
   return (
     <header className="bg-[#F7F5EC]/95 backdrop-blur-sm border-b border-[#141413]/12">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10">
-        {/* Masthead Row: Newspaper Title + Mahesh Ravi (left) aligned on baseline with Date & Time (right) */}
+        {/* Masthead Row: Icon + Newspaper Title + Mahesh Ravi (left) aligned on baseline with Date & Time (right) */}
         <div className="pt-4 pb-3 flex items-baseline justify-between gap-4 border-b border-[#141413]/10">
           <button
             type="button"
             onClick={() => onSelectSection('all')}
-            className="flex items-baseline gap-2.5 sm:gap-3.5 text-left group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#141413] min-w-0"
+            className="flex items-baseline gap-2.5 sm:gap-3 text-left group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#141413] min-w-0"
           >
+            <img
+              src="/assets/aistudio/365e35f3-0e50-40dc-b242-d2e175f50e0a_c20dcbd1.webp"
+              alt="Daily Briefcase"
+              width={36}
+              height={36}
+              className="w-7 h-7 sm:w-9 sm:h-9 object-contain shrink-0 self-center translate-y-[1px] mix-blend-multiply select-none"
+            />
             <span className="font-serif text-[22px] sm:text-[28px] leading-none font-bold tracking-[0.04em] text-[#141413] whitespace-nowrap">
               Daily Briefcase
             </span>
