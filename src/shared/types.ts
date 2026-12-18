@@ -65,7 +65,7 @@ export interface SourceConfig {
   name: string;
   siteUrl: string;
   feedUrl: string;
-  feedType: 'rss' | 'html-aiga' | 'html-wagov' | 'rental-bourkes' | 'rental-xceed' | 'portal-restricted';
+  feedType: 'rss' | 'html-aiga' | 'html-wagov' | 'personal-blog' | 'rental-bourkes' | 'rental-xceed' | 'portal-restricted';
   category: MainCategory | 'rentals';
   defaultSubcategory: Subcategory;
   authorityWeight: number;

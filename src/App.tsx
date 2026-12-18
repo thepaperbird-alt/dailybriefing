@@ -219,6 +219,9 @@ export default function App() {
     return sources.filter((s) => {
       if (!s.enabled || s.category === 'rentals' || s.category === 'australia') return false;
       if (activeSection === 'all') return true;
+      if (s.feedType === 'personal-blog' && ['design', 'films-tv', 'ai'].includes(activeSection)) {
+        return true;
+      }
       return s.category === activeSection;
     });
   }, [sources, activeSection]);

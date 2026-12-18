@@ -1162,6 +1162,27 @@ export interface StorableArticle {
   metadata: ArticleMetadata;
 }
 
+export async function clearUnbookmarkedArticlesForSource(sourceId: string): Promise<void> {
+  await ensureInitialized();
+  if (USE_POSTGRES) {
+    await getPgPool().query(
+      `DELETE FROM articles
+       WHERE source_id = $1
+         AND id NOT IN (SELECT article_id FROM bookmarks)`,
+      [sourceId]
+    );
+    return;
+  }
+  const sqlite = await getSqliteDb();
+  sqlite
+    .prepare(
+      `DELETE FROM articles
+       WHERE source_id = ?
+         AND id NOT IN (SELECT article_id FROM bookmarks)`
+    )
+    .run(sourceId);
+}
+
 export async function saveCuratedArticlesBatch(
   source: SourceConfig,
   items: StorableArticle[]
@@ -1521,6 +1542,7 @@ export async function pruneOldArticles(days = 45): Promise<void> {
     await getPgPool().query(
       `DELETE FROM articles
        WHERE published_at < $1
+         AND source_id <> 'mahesh-ravi-blog'
          AND id NOT IN (SELECT article_id FROM bookmarks)`,
       [cutoff]
     );
@@ -1531,6 +1553,7 @@ export async function pruneOldArticles(days = 45): Promise<void> {
     .prepare(
       `DELETE FROM articles
        WHERE published_at < ?
+         AND source_id != 'mahesh-ravi-blog'
          AND id NOT IN (SELECT article_id FROM bookmarks)`
     )
     .run(cutoff);

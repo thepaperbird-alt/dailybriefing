@@ -86,6 +86,7 @@ export interface RawFeedItem {
 export interface CuratedCandidate {
   accepted: boolean;
   rejectReason?: string;
+  category: MainCategory;
   subcategory: Subcategory;
   tags: string[];
   relevanceScore: number;
@@ -230,7 +231,7 @@ function classifyFilmsTv(item: RawFeedItem, source: SourceConfig): {
 
   const isTv =
     source.defaultSubcategory === 'tv' ||
-    /\b(tv review|television|series review|season \d|limited series|miniseries|episode|finale|premiere|showrunner|docuseries|sitcom|drama series|comedy series|tv show|renewed|canceled|cancelled)\b/i.test(combined) ||
+    /\b(tv review|tv shows?|television|series review|season \d|limited series|miniseries|episode|finale|premiere|showrunner|docuseries|sitcom|drama series|comedy series|renewed|canceled|cancelled)\b/i.test(combined) ||
     (isUsOtt && !/\b(theatrical|box office|in theaters|in cinemas|feature film|movie review)\b/i.test(combined));
 
   const subcategory: Subcategory = isTv ? 'tv' : 'film';
@@ -510,7 +511,8 @@ function classifyAi(item: RawFeedItem, source: SourceConfig): {
     ) || []
   ).length;
 
-  let subcategory: Subcategory = source.defaultSubcategory;
+  let subcategory: Subcategory =
+    source.feedType === 'personal-blog' ? 'products-tools' : source.defaultSubcategory;
   if (researchScore > productScore && researchScore >= policyScore && researchScore > 0) {
     subcategory = 'models-research';
   } else if (policyScore > productScore && policyScore > researchScore && policyScore > 0) {
@@ -552,12 +554,60 @@ function classifyAi(item: RawFeedItem, source: SourceConfig): {
   };
 }
 
+export function classifyPersonalBlogCategory(item: RawFeedItem): 'design' | 'films-tv' | 'ai' {
+  const titleAndUrl = `${item.title} ${item.url}`;
+  const fullText = `${item.title} ${item.url} ${item.summary} ${item.rawContent.slice(0, 800)} ${item.categories.join(' ')}`;
+
+  const aiTitleMatches = (
+    titleAndUrl.match(
+      /\b(ai|artificial[- ]intelligence|chatgpt|llm|llms|openai|gemini|claude|midjourney|generative|upscale|learning[- ]models?)\b/gi
+    ) || []
+  ).length;
+  const aiBodyMatches = (
+    fullText.match(
+      /\b(ai|artificial intelligence|chatgpt|gpt-?\d*|llm|llms|openai|gemini|claude|midjourney|stable diffusion|generative|machine learning|upscale|prompting)\b/gi
+    ) || []
+  ).length;
+
+  const filmTitleMatches = (
+    titleAndUrl.match(
+      /\b(film|films|movie|movies|cinema|cinematic|tv|television|presumed[- ]innocent|scare|snowfall|jurassic|studio[- ]ghibli|65[- ]million[- ]years)\b/gi
+    ) || []
+  ).length;
+  const filmBodyMatches = (
+    fullText.match(
+      /\b(film|films|movie|movies|cinema|cinematic|tv show|tv shows|television|series|sopranos|breaking bad|snowfall|presumed innocent|thriller|horror|suspense|screenplay|director|netflix|prime video|hbo)\b/gi
+    ) || []
+  ).length;
+
+  const designMatches = (
+    fullText.match(
+      /\b(design|designer|designers|branding|logo|ui|ux|typography|gestalt|aesthetic|portfolio|case study|concept art|3d|illustration|creative career|creative)\b/gi
+    ) || []
+  ).length;
+
+  // Explicit AI headline/topic wins for AI section (including AI in art/design tools)
+  if (aiTitleMatches >= 1 || aiBodyMatches >= 3) {
+    return 'ai';
+  }
+
+  // Explicit cinema / television essays go to Films & TV (unless purely design-focused)
+  if (filmTitleMatches >= 1 || (filmBodyMatches >= 2 && designMatches <= 1)) {
+    return 'films-tv';
+  }
+
+  return 'design';
+}
+
 /**
  * Main editorial curation function: filters paywalls/noise, classifies discipline,
  * extracts structured metadata, and scores relevance (0–100).
  */
 export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedCandidate {
-  const category = source.category as MainCategory;
+  const isPersonalBlog = source.feedType === 'personal-blog' || source.id === 'mahesh-ravi-blog';
+  const category: MainCategory = isPersonalBlog
+    ? classifyPersonalBlogCategory(item)
+    : (source.category as MainCategory);
   const titleFingerprint = buildTitleFingerprint(item.title);
 
   // 1. Strict Free-Access Policy
@@ -565,6 +615,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
     return {
       accepted: false,
       rejectReason: 'paywalled-or-subscription-only',
+      category,
       subcategory: source.defaultSubcategory,
       tags: [],
       relevanceScore: 0,
@@ -575,10 +626,11 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
 
   // 2. Reject promotional / deal / clickbait spam
   const combinedText = `${item.title} ${item.summary}`;
-  if (LOW_QUALITY_PATTERNS.some((re) => re.test(combinedText))) {
+  if (!isPersonalBlog && LOW_QUALITY_PATTERNS.some((re) => re.test(combinedText))) {
     return {
       accepted: false,
       rejectReason: 'promotional-or-low-quality',
+      category,
       subcategory: source.defaultSubcategory,
       tags: [],
       relevanceScore: 0,
@@ -606,6 +658,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
       return {
         accepted: false,
         rejectReason: 'irrelevant-celebrity-gossip',
+        category,
         subcategory: 'film',
         tags: [],
         relevanceScore: 0,
@@ -623,6 +676,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
       return {
         accepted: false,
         rejectReason: 'non-gamepass-gaming',
+        category,
         subcategory: 'coming',
         tags: [],
         relevanceScore: 0,
@@ -640,6 +694,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
       return {
         accepted: false,
         rejectReason: 'non-ai-post',
+        category,
         subcategory: 'products-tools',
         tags: [],
         relevanceScore: 0,
@@ -656,6 +711,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
       return {
         accepted: false,
         rejectReason: 'irrelevant-gossip',
+        category,
         subcategory: 'national',
         tags: [],
         relevanceScore: 0,
@@ -668,14 +724,20 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
     bonus = res.bonus;
   }
 
-  // 4. Recency decay calculation
+  if (isPersonalBlog) {
+    tags = Array.from(new Set(['Personal Essay', ...tags])).slice(0, 3);
+  }
+
+  // 4. Recency decay calculation (personal blog archive spotlights stay visible cleanly without faking dates)
   const pubMs = Date.parse(item.publishedAt);
   const ageHours = Number.isNaN(pubMs)
     ? 48
     : Math.max(0, (Date.now() - pubMs) / (1000 * 60 * 60));
 
   let recencyPoints = 0;
-  if (ageHours <= 6) recencyPoints = 24;
+  if (isPersonalBlog) {
+    recencyPoints = 19;
+  } else if (ageHours <= 6) recencyPoints = 24;
   else if (ageHours <= 24) recencyPoints = 20;
   else if (ageHours <= 48) recencyPoints = 15;
   else if (ageHours <= 96) recencyPoints = 10;
@@ -686,7 +748,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
   // Image presence adds modest editorial presentation weight
   const imageBonus = item.imageUrl ? 4 : 0;
 
-  // Base authority scaled to 0..55 + recency + editorial bonus
+  // Base authority scaled to 0..52 + recency + editorial bonus
   const authorityScore = (source.authorityWeight / 100) * 52;
   const rawScore = authorityScore + recencyPoints + bonus + imageBonus;
   const relevanceScore = Math.max(1, Math.min(100, Math.round(rawScore * 10) / 10));
@@ -695,6 +757,7 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
 
   return {
     accepted: true,
+    category,
     subcategory,
     tags,
     relevanceScore,

@@ -151,6 +151,18 @@ export const DEFAULT_SOURCES: Omit<
     enabled: true,
     accessPolicy: 'free',
   },
+  {
+    id: 'mahesh-ravi-blog',
+    name: 'Mahesh Ravi Blog',
+    siteUrl: 'https://www.maheshravi.com/blog',
+    feedUrl: 'https://www.maheshravi.com/blog-feed.xml',
+    feedType: 'personal-blog',
+    category: 'design',
+    defaultSubcategory: 'graphic-design',
+    authorityWeight: 94,
+    enabled: true,
+    accessPolicy: 'free',
+  },
 
   // =========================================================================
   // SECTION TWO: FILMS & TV (Reviews & Criticism, RogerEbert.com First)

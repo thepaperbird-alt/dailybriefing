@@ -1,6 +1,7 @@
 import Parser from 'rss-parser';
 import * as cheerio from 'cheerio';
 import {
+  clearUnbookmarkedArticlesForSource,
   getAllSources,
   pruneOldArticles,
   saveCuratedArticlesBatch,
@@ -10,7 +11,11 @@ import {
   type StorableArticle,
   type StorableRental,
 } from './store.ts';
-import { curateArticle, type RawFeedItem } from './curator.ts';
+import {
+  classifyPersonalBlogCategory,
+  curateArticle,
+  type RawFeedItem,
+} from './curator.ts';
 import {
   isSafePublicUrl,
   normalizeCanonicalUrl,
@@ -211,6 +216,156 @@ async function fetchRssSource(source: SourceConfig): Promise<RawFeedItem[]> {
   }
 
   return items;
+}
+
+function shuffleArray<T>(list: T[]): T[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+async function fetchPersonalBlogPostDetails(
+  url: string,
+  fallbackDate: string | null,
+  fallbackImage: string | null
+): Promise<RawFeedItem | null> {
+  try {
+    const res = await fetchWithTimeout(url, 6500);
+    if (!res.ok) return null;
+    const html = await res.text();
+    const $ = cheerio.load(html);
+
+    const ogTitle =
+      $('meta[property="og:title"]').attr('content') ||
+      $('title').first().text();
+    const title = cleanPlainText(ogTitle, 200);
+    if (!title || title.length < 4) return null;
+
+    const ogDesc =
+      $('meta[property="og:description"]').attr('content') ||
+      $('meta[name="description"]').attr('content') ||
+      '';
+    const summary =
+      cleanPlainText(ogDesc, 280) ||
+      'Personal essay from Mahesh Ravi’s blog on design, cinema, and creative craft.';
+
+    const ogImg =
+      $('meta[property="og:image"]').attr('content') || fallbackImage;
+    const imageUrl = ogImg ? sanitizeExternalUrl(ogImg) : null;
+
+    const pubRaw =
+      $('meta[property="article:published_time"]').attr('content') ||
+      fallbackDate ||
+      '';
+    const parsedDate = pubRaw ? new Date(pubRaw) : new Date();
+    const publishedAt = Number.isNaN(parsedDate.getTime())
+      ? new Date().toISOString()
+      : parsedDate.toISOString();
+
+    return {
+      title,
+      url,
+      author: 'Mahesh Ravi',
+      publishedAt,
+      imageUrl,
+      summary,
+      rawContent: summary,
+      categories: ['Design', 'Blog'],
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPersonalBlogSource(source: SourceConfig): Promise<RawFeedItem[]> {
+  const origin = new URL(source.siteUrl).origin;
+  const sitemapUrl = `${origin}/blog-posts-sitemap.xml`;
+
+  const [rssRes, sitemapRes] = await Promise.allSettled([
+    fetchRssSource(source),
+    fetchWithTimeout(sitemapUrl, 7500).then((r) => (r.ok ? r.text() : '')),
+  ]);
+
+  const rssItems = rssRes.status === 'fulfilled' ? rssRes.value : [];
+  const seenCanonicals = new Set(rssItems.map((i) => normalizeCanonicalUrl(i.url)));
+
+  const archiveCandidates: Array<{ url: string; lastmod: string | null; imageUrl: string | null }> = [];
+  if (sitemapRes.status === 'fulfilled' && sitemapRes.value) {
+    const $ = cheerio.load(sitemapRes.value, { xmlMode: true });
+    $('url').each((_, el) => {
+      const loc = $(el).find('loc').first().text().trim();
+      const safeUrl = sanitizeExternalUrl(loc);
+      if (!safeUrl) return;
+      if (seenCanonicals.has(normalizeCanonicalUrl(safeUrl))) return;
+      const lastmod = $(el).find('lastmod').first().text().trim() || null;
+      const imgLoc = $(el).find('image\\:loc').first().text().trim() || null;
+      archiveCandidates.push({
+        url: safeUrl,
+        lastmod,
+        imageUrl: imgLoc ? sanitizeExternalUrl(imgLoc) : null,
+      });
+    });
+  }
+
+  // Enrich a random sample of 5 archive posts alongside the 20 RSS posts
+  const pickedArchive = shuffleArray(archiveCandidates).slice(0, 5);
+  const archiveSettled = await Promise.allSettled(
+    pickedArchive.map((entry) =>
+      fetchPersonalBlogPostDetails(entry.url, entry.lastmod, entry.imageUrl)
+    )
+  );
+  const archiveItems = archiveSettled
+    .filter((r): r is PromiseFulfilledResult<RawFeedItem | null> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .filter((v): v is RawFeedItem => Boolean(v));
+
+  const pool = shuffleArray([...rssItems, ...archiveItems]);
+  if (pool.length === 0) {
+    throw new Error('Could not collect posts from Mahesh Ravi Blog.');
+  }
+
+  // Pick a balanced rotating sample (6 total): mostly Design, plus Film/TV & AI matches
+  const byCat: Record<'design' | 'films-tv' | 'ai', RawFeedItem[]> = {
+    design: [],
+    'films-tv': [],
+    ai: [],
+  };
+  for (const item of pool) {
+    const normalizedItem: RawFeedItem = {
+      ...item,
+      author: item.author && item.author.toLowerCase() !== 'admin' ? item.author : 'Mahesh Ravi',
+    };
+    const cat = classifyPersonalBlogCategory(normalizedItem);
+    byCat[cat].push(normalizedItem);
+  }
+
+  const chosen: RawFeedItem[] = [];
+  const chosenUrls = new Set<string>();
+  const addItem = (item?: RawFeedItem) => {
+    if (!item || chosenUrls.has(item.url)) return false;
+    chosen.push(item);
+    chosenUrls.add(item.url);
+    return true;
+  };
+
+  // Up to 4 Design, 1 Film/TV, 1 AI
+  for (const item of byCat.design.slice(0, 4)) addItem(item);
+  addItem(byCat['films-tv'][0]);
+  addItem(byCat.ai[0]);
+
+  // Top up to 6 from remaining shuffled items if any bucket had fewer
+  for (const item of pool) {
+    if (chosen.length >= 6) break;
+    addItem({
+      ...item,
+      author: item.author && item.author.toLowerCase() !== 'admin' ? item.author : 'Mahesh Ravi',
+    });
+  }
+
+  return chosen;
 }
 
 async function fetchAigaHtmlSource(source: SourceConfig): Promise<RawFeedItem[]> {
@@ -495,6 +650,8 @@ async function ingestSingleSource(source: SourceConfig): Promise<void> {
       rawItems = await fetchAigaHtmlSource(source);
     } else if (source.feedType === 'html-wagov') {
       rawItems = await fetchWaGovHtmlSource(source);
+    } else if (source.feedType === 'personal-blog') {
+      rawItems = await fetchPersonalBlogSource(source);
     } else {
       rawItems = await fetchRssSource(source);
     }
@@ -514,12 +671,16 @@ async function ingestSingleSource(source: SourceConfig): Promise<void> {
         publishedAt: item.publishedAt,
         imageUrl: item.imageUrl,
         summary: item.summary,
-        category: source.category,
+        category: curated.category,
         subcategory: curated.subcategory,
         tags: curated.tags,
         relevanceScore: curated.relevanceScore,
         metadata: curated.metadata,
       });
+    }
+
+    if (source.feedType === 'personal-blog' && storable.length > 0) {
+      await clearUnbookmarkedArticlesForSource(source.id);
     }
 
     const saved = await saveCuratedArticlesBatch(source, storable);
@@ -549,6 +710,12 @@ export async function runFullRefresh(targetCategory?: string): Promise<{
     const allSources = (await getAllSources()).filter((s) => {
       if (!s.enabled) return false;
       if (targetCategory && targetCategory !== 'all') {
+        if (
+          s.feedType === 'personal-blog' &&
+          ['design', 'films-tv', 'ai'].includes(targetCategory)
+        ) {
+          return true;
+        }
         return s.category === targetCategory;
       }
       // On serverless 'all' refresh, focus on active menu categories (skip inactive Australia/Rentals unless explicitly requested)
