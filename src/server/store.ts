@@ -554,7 +554,8 @@ const VALID_CATEGORIES = new Set<MainCategory>([
 
 function interleaveDailyBrief(
   buckets: Map<MainCategory, any[]>,
-  limit: number
+  limit: number,
+  featuredBlogRows: any[] = []
 ): any[] {
   const categoriesOrder: MainCategory[] = ['design', 'ai', 'films-tv', 'games'];
   const rhythm: MainCategory[] = [
@@ -600,7 +601,21 @@ function interleaveDailyBrief(
       if (picked.length > before) progress = true;
     }
   }
-  return picked;
+
+  // Feature one personal blog essay prominently in the front-page grid (Editor's Dispatch slot)
+  if (featuredBlogRows.length > 0) {
+    const blogPick = featuredBlogRows[0];
+    const blogId = Number(blogPick?.id);
+    const alreadyTopIndex = picked.findIndex((r) => Number(r?.id) === blogId);
+    if (alreadyTopIndex > 7 || alreadyTopIndex === -1) {
+      if (alreadyTopIndex > -1) picked.splice(alreadyTopIndex, 1);
+      const insertAt = Math.min(6, picked.length);
+      picked.splice(insertAt, 0, blogPick);
+      pickedIds.add(blogId);
+    }
+  }
+
+  return picked.slice(0, limit);
 }
 
 export async function queryArticles(
@@ -683,8 +698,12 @@ export async function queryArticles(
         );
         buckets.set(cat, catRes.rows);
       }
+      const blogRes = await pool.query(
+        `${baseSelect} WHERE ${whereSql} AND a.source_id = 'mahesh-ravi-blog' ORDER BY a.relevance_score DESC, a.published_at ASC LIMIT 3`,
+        params
+      );
       return {
-        articles: interleaveDailyBrief(buckets, opts.limit).map(mapArticleRow),
+        articles: interleaveDailyBrief(buckets, opts.limit, blogRes.rows).map(mapArticleRow),
         total,
       };
     }
@@ -761,8 +780,13 @@ export async function queryArticles(
         .all(...params, cat);
       buckets.set(cat, catRows);
     }
+    const blogRows = sqlite
+      .prepare(
+        `${baseSelect} WHERE ${whereSql} AND a.source_id = 'mahesh-ravi-blog' ORDER BY a.relevance_score DESC, a.published_at ASC LIMIT 3`
+      )
+      .all(...params);
     return {
-      articles: interleaveDailyBrief(buckets, opts.limit).map(mapArticleRow),
+      articles: interleaveDailyBrief(buckets, opts.limit, blogRows).map(mapArticleRow),
       total: totalRow.count,
     };
   }

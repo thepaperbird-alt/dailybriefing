@@ -724,19 +724,21 @@ export function curateArticle(item: RawFeedItem, source: SourceConfig): CuratedC
     bonus = res.bonus;
   }
 
-  if (isPersonalBlog) {
-    tags = Array.from(new Set(['Personal Essay', ...tags])).slice(0, 3);
-  }
-
-  // 4. Recency decay calculation (personal blog archive spotlights stay visible cleanly without faking dates)
   const pubMs = Date.parse(item.publishedAt);
   const ageHours = Number.isNaN(pubMs)
     ? 48
     : Math.max(0, (Date.now() - pubMs) / (1000 * 60 * 60));
 
+  if (isPersonalBlog) {
+    const label = ageHours > 24 * 90 ? 'From the Archive' : 'Personal Essay';
+    tags = Array.from(new Set([label, ...tags])).slice(0, 3);
+    bonus += 3;
+  }
+
+  // 4. Recency decay calculation (personal blog archive spotlights are intentionally featured)
   let recencyPoints = 0;
   if (isPersonalBlog) {
-    recencyPoints = 19;
+    recencyPoints = 20;
   } else if (ageHours <= 6) recencyPoints = 24;
   else if (ageHours <= 24) recencyPoints = 20;
   else if (ageHours <= 48) recencyPoints = 15;

@@ -290,28 +290,40 @@ async function fetchPersonalBlogSource(source: SourceConfig): Promise<RawFeedIte
   ]);
 
   const rssItems = rssRes.status === 'fulfilled' ? rssRes.value : [];
-  const seenCanonicals = new Set(rssItems.map((i) => normalizeCanonicalUrl(i.url)));
+  const rssCanonicals = new Set(rssItems.map((i) => normalizeCanonicalUrl(i.url)));
 
-  const archiveCandidates: Array<{ url: string; lastmod: string | null; imageUrl: string | null }> = [];
+  const olderArchiveCandidates: Array<{ url: string; lastmod: string | null; imageUrl: string | null }> = [];
+  const allArchiveCandidates: Array<{ url: string; lastmod: string | null; imageUrl: string | null }> = [];
+  const sixtyDaysAgoMs = Date.now() - 60 * 24 * 3600_000;
+
   if (sitemapRes.status === 'fulfilled' && sitemapRes.value) {
     const $ = cheerio.load(sitemapRes.value, { xmlMode: true });
     $('url').each((_, el) => {
       const loc = $(el).find('loc').first().text().trim();
       const safeUrl = sanitizeExternalUrl(loc);
       if (!safeUrl) return;
-      if (seenCanonicals.has(normalizeCanonicalUrl(safeUrl))) return;
       const lastmod = $(el).find('lastmod').first().text().trim() || null;
       const imgLoc = $(el).find('image\\:loc').first().text().trim() || null;
-      archiveCandidates.push({
+      const entry = {
         url: safeUrl,
         lastmod,
         imageUrl: imgLoc ? sanitizeExternalUrl(imgLoc) : null,
-      });
+      };
+      allArchiveCandidates.push(entry);
+
+      const modMs = lastmod ? Date.parse(lastmod) : 0;
+      const isOlder = !Number.isNaN(modMs) && modMs > 0 && modMs < sixtyDaysAgoMs;
+      if (!rssCanonicals.has(normalizeCanonicalUrl(safeUrl)) || isOlder) {
+        olderArchiveCandidates.push(entry);
+      }
     });
   }
 
-  // Enrich a random sample of 5 archive posts alongside the 20 RSS posts
-  const pickedArchive = shuffleArray(archiveCandidates).slice(0, 5);
+  // Strongly favour older archive posts (since new blog updates are rare):
+  // pick 12 random archive entries across the full catalog
+  const archiveSourcePool =
+    olderArchiveCandidates.length >= 6 ? olderArchiveCandidates : allArchiveCandidates;
+  const pickedArchive = shuffleArray(archiveSourcePool).slice(0, 12);
   const archiveSettled = await Promise.allSettled(
     pickedArchive.map((entry) =>
       fetchPersonalBlogPostDetails(entry.url, entry.lastmod, entry.imageUrl)
@@ -322,12 +334,18 @@ async function fetchPersonalBlogSource(source: SourceConfig): Promise<RawFeedIte
     .map((r) => r.value)
     .filter((v): v is RawFeedItem => Boolean(v));
 
-  const pool = shuffleArray([...rssItems, ...archiveItems]);
+  // Put older archive essays first so they lead selection, with a small sprinkle of RSS fallback
+  const archiveCanonicals = new Set(archiveItems.map((i) => normalizeCanonicalUrl(i.url)));
+  const rssFallback = shuffleArray(
+    rssItems.filter((i) => !archiveCanonicals.has(normalizeCanonicalUrl(i.url)))
+  ).slice(0, 4);
+
+  const pool = [...shuffleArray(archiveItems), ...rssFallback];
   if (pool.length === 0) {
     throw new Error('Could not collect posts from Mahesh Ravi Blog.');
   }
 
-  // Pick a balanced rotating sample (6 total): mostly Design, plus Film/TV & AI matches
+  // Pick a balanced rotating sample (7 total): mostly Design, plus Film/TV & AI matches
   const byCat: Record<'design' | 'films-tv' | 'ai', RawFeedItem[]> = {
     design: [],
     'films-tv': [],
@@ -351,14 +369,14 @@ async function fetchPersonalBlogSource(source: SourceConfig): Promise<RawFeedIte
     return true;
   };
 
-  // Up to 4 Design, 1 Film/TV, 1 AI
-  for (const item of byCat.design.slice(0, 4)) addItem(item);
+  // Feature up to 5 Design, 1 Film/TV, 1 AI (mostly Design)
+  for (const item of byCat.design.slice(0, 5)) addItem(item);
   addItem(byCat['films-tv'][0]);
   addItem(byCat.ai[0]);
 
-  // Top up to 6 from remaining shuffled items if any bucket had fewer
+  // Top up to 7 from remaining pool if any bucket had fewer
   for (const item of pool) {
-    if (chosen.length >= 6) break;
+    if (chosen.length >= 7) break;
     addItem({
       ...item,
       author: item.author && item.author.toLowerCase() !== 'admin' ? item.author : 'Mahesh Ravi',

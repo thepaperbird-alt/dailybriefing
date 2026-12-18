@@ -15,10 +15,14 @@ export function formatRelativeTime(isoDate: string | null | undefined): string {
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 7) return `${diffDay}d ago`;
 
+  const date = new Date(ts);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+
   return new Intl.DateTimeFormat('en-AU', {
     day: 'numeric',
     month: 'short',
-  }).format(new Date(ts));
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(date);
 }
 
 export function formatShortDate(isoDate: string | null | undefined): string {
